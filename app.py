@@ -17,8 +17,8 @@ except ImportError:
 
 ROOT = Path(__file__).parent
 MODEL_PATH = Path(os.getenv("MODEL_PATH", str(ROOT / "models" / "mobilenetv2-7.onnx")))
-MODEL_VERSION = os.getenv("MODEL_VERSION", "mobilenetv2-baseline")
-MAX_BYTES = 10 * 1024 * 1024
+MODEL_VERSION = os.getenv("APP_VERSION", os.getenv("MODEL_VERSION", "mobilenetv2-baseline"))
+MAX_BYTES = 20 * 1024 * 1024
 ALLOWED = {"image/jpeg", "image/png", "image/webp"}
 
 app = FastAPI(title="나와 닮은 동물상 테스트")
