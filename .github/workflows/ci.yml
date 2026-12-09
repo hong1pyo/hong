@@ -118,9 +118,27 @@ jobs:
             throw "Health check timed out: $uri"
           }
           function Set-Proxy([string]$upstream) {
-            $conf = "client_max_body_size 20m;`nproxy_read_timeout 60s;`nupstream animal_face_backend { server $upstream; }`nserver { listen 80; location / { proxy_pass http://animal_face_backend; proxy_set_header Host `$host; proxy_set_header X-Forwarded-For `$proxy_add_x_forwarded_for; } }"
-            $write = Invoke-DockerInput -InputText $conf -Arguments @('exec','-i',$proxy,'sh','-c','cat > /etc/nginx/conf.d/default.conf')
+            $nginxConf = @(
+              'upstream animal_face_backend {',
+              "    server $upstream;",
+              '}',
+              'server {',
+              '    listen 80;',
+              '    client_max_body_size 20m;',
+              '    proxy_read_timeout 60s;',
+              '    location / {',
+              '        proxy_pass http://animal_face_backend;',
+              '        proxy_set_header Host $host;',
+              '        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;',
+              '    }',
+              '}'
+            ) -join "`n"
+            $b64 = [Convert]::ToBase64String([System.Text.Encoding]::ASCII.GetBytes($nginxConf))
+            $write = Invoke-Docker -Arguments @('exec',$proxy,'sh','-c',"printf '%s' '$b64' | base64 -d > /etc/nginx/conf.d/default.conf")
             if ($write.ExitCode -ne 0) { throw "Could not write Nginx config via docker exec: $($write.Output -join ' ')" }
+            $debug = Invoke-Docker -Arguments @('exec',$proxy,'sh','-c','echo "--- /etc/nginx/conf.d/default.conf ---"; cat /etc/nginx/conf.d/default.conf; echo "--- first 16 bytes ---"; od -tx1 -N 16 /etc/nginx/conf.d/default.conf')
+            Write-Host ($debug.Output -join [Environment]::NewLine)
+            if ($debug.ExitCode -ne 0) { throw "Could not inspect Nginx config: $($debug.Output -join ' ')" }
             $test = Invoke-Docker -Arguments @('exec',$proxy,'nginx','-t')
             if ($test.ExitCode -ne 0) { throw "Nginx configuration test failed: $($test.Output -join ' ')" }
             $reload = Invoke-Docker -Arguments @('exec',$proxy,'nginx','-s','reload')
